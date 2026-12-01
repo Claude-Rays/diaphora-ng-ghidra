@@ -23,6 +23,7 @@ import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.model.listing.Program;
 import ghidra.util.Msg;
 import org.diaphorang.ghidra.claude.ClaudeDiff;
+import org.diaphorang.ghidra.claude.ClaudeRaysLink;
 import org.diaphorang.ghidra.diff.DiffDatabases;
 import org.diaphorang.ghidra.model.MatchItem;
 
@@ -51,12 +52,12 @@ public final class ClaudeDiffCommands {
     public Boolean orientation(Component parent, MatchItem item, File diffDb, boolean askAgain) {
         if (aIsNew == null || askAgain) {
             String other = diffDb != null ? diffDb.getName() : "the other database";
-            int r = OptionDialog.showYesNoCancelDialog(parent, "Claude diff pseudo-code",
+            int r = OptionDialog.showYesNoCancelDialog(parent, "Claude / Antigravity diff pseudo-code",
                 "<html>Is the open program the <b>NEW</b> version (after the patch)?<br><br>" +
                 "Yes: the open program (" + escape(item.getName1()) + ") is NEW and the other database (" +
                 escape(other) + ") is OLD.<br>" +
                 "No: the open program is OLD and the other database is NEW.<br><br>" +
-                "The answer is kept for these results (<i>Set the new version for Claude...</i> changes it).");
+                "The answer is kept for these results (<i>Set the new version for Claude/Antigravity...</i> changes it).");
             if (r == OptionDialog.CANCEL_OPTION) {
                 return null;
             }
@@ -147,7 +148,10 @@ public final class ClaudeDiffCommands {
     }
 
     /** The header of the view (the "// ..." notes of show_claude_pseudo_diff()). */
-    static List<DiaphoraNote> notes(ClaudeDiff.Result d, String nameOld, String nameNew, boolean aIsNew) {
+    static List<DiaphoraNote> notes(ClaudeRaysLink.Target target, ClaudeDiff.Result d, String nameOld, String nameNew,
+                                    boolean aIsNew) {
+        boolean agy = target == ClaudeRaysLink.Target.AGY;
+        String label = agy ? "Antigravity diff pseudo-code" : "Claude diff pseudo-code";
         List<DiaphoraNote> n = new ArrayList<>();
         String model = d.model;
         if (!d.modelId.isEmpty() && !d.modelId.equals(d.model)) {
@@ -156,24 +160,37 @@ public final class ClaudeDiffCommands {
         if (!d.effort.isEmpty()) {
             model += ", effort " + d.effort;
         }
-        n.add(DiaphoraNote.comment(String.format("Claude diff pseudo-code: OLD = %s (%s), NEW = %s (%s)",
+        n.add(DiaphoraNote.comment(String.format("%s: OLD = %s (%s), NEW = %s (%s)", label,
             nameOld, aIsNew ? "other database" : "open program", nameNew, aIsNew ? "open program" : "other database")));
         n.add(DiaphoraNote.comment("The diff ignores the source line numbers of the WIL diagnostics (Return_Hr, " +
             "Log_Hr...): they move whenever the source file changes."));
-        n.add(DiaphoraNote.comment(String.format("Claude-Rays Decompiler: C reconstructed by Claude (%s, %s) from " +
-            "the two disassemblies%s. Plausible, not proven: check it against the listings.",
-            model, d.date, d.cached ? ", from the cache" : "")));
-        if (d.inputTokens > 0 || d.outputTokens > 0) {
-            n.add(DiaphoraNote.comment(String.format("Usage: %d input / %d output tokens, $%.4f at API prices " +
-                "(on a subscription it counts against the plan usage).", d.inputTokens, d.outputTokens, d.costUsd)));
-        }
-        n.add(DiaphoraNote.macro(String.format("ASSESSMENT (a hypothesis): security relevant: %s, class: %s, " +
-            "confidence: %s", d.securityRelevant, d.fixClass, d.confidence)));
-        if (!d.reasoning.isEmpty()) {
-            n.add(DiaphoraNote.macro("  " + d.reasoning));
-        }
-        for (String f : d.followUp) {
-            n.add(DiaphoraNote.macro("  Follow up: " + f));
+        if (agy) {
+            n.add(DiaphoraNote.comment(String.format("Agy-Rays Decompiler: C reconstructed by %s (%s) from " +
+                "the two disassemblies%s. Plausible, not proven: check it against the listings.",
+                model, d.date, d.cached ? ", from the cache" : "")));
+            if (d.inputTokens > 0 || d.outputTokens > 0) {
+                String think = d.thinkingTokens > 0 ? String.format(" (%d thinking)", d.thinkingTokens) : "";
+                n.add(DiaphoraNote.comment(String.format("Usage: %d input / %d output tokens%s, " +
+                    "counted against your Antigravity plan quota.", d.inputTokens, d.outputTokens, think)));
+            }
+        } else {
+            n.add(DiaphoraNote.comment(String.format("Claude-Rays Decompiler: C reconstructed by Claude (%s, %s) from " +
+                "the two disassemblies%s. Plausible, not proven: check it against the listings.",
+                model, d.date, d.cached ? ", from the cache" : "")));
+            if (d.inputTokens > 0 || d.outputTokens > 0) {
+                n.add(DiaphoraNote.comment(String.format("Usage: %d input / %d output tokens, $%.4f at API prices " +
+                    "(on a subscription it counts against the plan usage).", d.inputTokens, d.outputTokens, d.costUsd)));
+            }
+            if (!d.securityRelevant.isEmpty()) {
+                n.add(DiaphoraNote.macro(String.format("ASSESSMENT (a hypothesis): security relevant: %s, class: %s, " +
+                    "confidence: %s", d.securityRelevant, d.fixClass, d.confidence)));
+                if (!d.reasoning.isEmpty()) {
+                    n.add(DiaphoraNote.macro("  " + d.reasoning));
+                }
+                for (String f : d.followUp) {
+                    n.add(DiaphoraNote.macro("  Follow up: " + f));
+                }
+            }
         }
         n.add(DiaphoraNote.comment(d.changes.isEmpty() ? "CHANGES: none reported."
             : "CHANGES (" + d.changes.size() + "):"));
@@ -203,21 +220,27 @@ public final class ClaudeDiffCommands {
         return n;
     }
 
+    static List<DiaphoraNote> notes(ClaudeDiff.Result d, String nameOld, String nameNew, boolean aIsNew) {
+        return notes(ClaudeRaysLink.Target.CLAUDE, d, nameOld, nameNew, aIsNew);
+    }
+
     /**
      * show_claude_pseudo_diff(): side by side ('html') or patch; 'force' asks
-     * Claude again instead of using the cache. From the Swing thread:
-     * Claude-Rays Decompiler shows its modal task dialog while it runs.
+     * the model again instead of using the cache. From the Swing thread:
+     * the decompiler plugin shows its modal task dialog while it runs.
      */
-    public void show(PluginTool tool, Program program, Component parent, DiffDatabases dbs, MatchItem item,
-                     boolean html, boolean force) throws Exception {
+    public void show(ClaudeRaysLink.Target target, PluginTool tool, Program program, Component parent,
+                     DiffDatabases dbs, MatchItem item, boolean html, boolean force) throws Exception {
+        boolean agy = target == ClaudeRaysLink.Target.AGY;
+        String label = agy ? "Antigravity diff pseudo-code" : "Claude diff pseudo-code";
         if (program == null) {
-            Msg.showWarn(this, parent, "Diaphora-ng", "Claude diff pseudo-code needs the program of the primary " +
-                "database open in this tool: Claude-Rays Decompiler reads that version from Ghidra.");
+            Msg.showWarn(this, parent, "Diaphora-ng", label + " needs the program of the primary " +
+                "database open in this tool: " + target.title + " reads that version from Ghidra.");
             return;
         }
-        String why = ClaudeDiff.unavailableReason(tool);
+        String why = ClaudeDiff.unavailableReason(target, tool);
         if (why != null) {
-            Msg.showWarn(this, parent, "Diaphora-ng", "Claude diff pseudo-code: " + why);
+            Msg.showWarn(this, parent, "Diaphora-ng", label + ": " + why);
             return;
         }
         Boolean isNew = orientation(parent, item, dbs.getSecondary(), false);
@@ -226,28 +249,33 @@ public final class ClaudeDiffCommands {
         }
         ClaudeDiff.Result d;
         try (Connection conn = dbs.open()) {
-            d = ClaudeDiff.run(tool, program, conn, DiffDatabases.toDecimal(item.getAddress1()),
+            d = ClaudeDiff.run(target, tool, program, conn, DiffDatabases.toDecimal(item.getAddress1()),
                 DiffDatabases.toDecimal(item.getAddress2()), isNew, force, dbs.getSecondary());
         } catch (IllegalStateException e) {
             if ("cancelled".equals(e.getMessage())) {
-                Msg.info(this, "Diaphora-ng: Claude diff cancelled.");
+                Msg.info(this, "Diaphora-ng: " + (agy ? "Antigravity" : "Claude") + " diff cancelled.");
             } else {
-                Msg.showWarn(this, parent, "Diaphora-ng", "Claude diff pseudo-code: " + e.getMessage());
+                Msg.showWarn(this, parent, "Diaphora-ng", label + ": " + e.getMessage());
             }
             return;
         }
 
         String nameOld = shortFuncName(isNew ? item.getName2() : item.getName1());
         String nameNew = shortFuncName(isNew ? item.getName1() : item.getName2());
-        List<DiaphoraNote> header = notes(d, nameOld, nameNew, isNew);
+        List<DiaphoraNote> header = notes(target, d, nameOld, nameNew, isNew);
         String oldCode = String.join("\n", d.oldSide.text());
         String newCode = String.join("\n", d.newSide.text());
-        String title = "Claude diff pseudo-code " + nameOld + " - " + nameNew;
+        String title = label + " " + nameOld + " - " + nameNew;
         if (html) {
             tool.showDialog(new DiaphoraDiffDialog(title, oldCode, newCode, ClaudeDiffCommands::normalizeWil, header));
         } else {
             tool.showDialog(DiaphoraTextDialog.unifiedDiff("Patch: " + title, oldCode, newCode,
                 ClaudeDiffCommands::normalizeWil, header));
         }
+    }
+
+    public void show(PluginTool tool, Program program, Component parent, DiffDatabases dbs, MatchItem item,
+                     boolean html, boolean force) throws Exception {
+        show(ClaudeRaysLink.Target.CLAUDE, tool, program, parent, dbs, item, html, force);
     }
 }

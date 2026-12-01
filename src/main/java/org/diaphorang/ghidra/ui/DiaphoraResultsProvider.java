@@ -37,6 +37,7 @@ import ghidra.util.Msg;
 import ghidra.util.task.Task;
 import ghidra.util.task.TaskLauncher;
 import ghidra.util.task.TaskMonitor;
+import org.diaphorang.ghidra.claude.ClaudeRaysLink;
 import org.diaphorang.ghidra.diff.DiaphoraDiffer;
 import org.diaphorang.ghidra.diff.DiffDatabases;
 import org.diaphorang.ghidra.diff.GraphDiff;
@@ -374,11 +375,20 @@ public class DiaphoraResultsProvider extends ComponentProvider {
         menuItem(menu, "Show pseudo-code patch", haveItem && haveDbs, () -> showPseudoDiff(item, false));
         menuItem(menu, "Show callers and callees graph", haveItem && haveDbs, () -> showCallgraphContext(item));
         menu.addSeparator();
-        // Diaphora-ng: Claude-Rays Decompiler
-        menuItem(menu, "Claude diff pseudo-code", haveItem && haveDbs, () -> claudeDiff(item, true, false));
-        menuItem(menu, "Claude pseudo-code patch", haveItem && haveDbs, () -> claudeDiff(item, false, false));
-        menuItem(menu, "Regenerate Claude diff", haveItem && haveDbs, () -> claudeDiff(item, true, true));
-        menuItem(menu, "Set the new version for Claude...", haveItem && haveDbs,
+        // Diaphora-ng: Claude-Rays / Agy-Rays Decompiler
+        menuItem(menu, "Claude diff pseudo-code", haveItem && haveDbs,
+            () -> claudeDiff(ClaudeRaysLink.Target.CLAUDE, item, true, false));
+        menuItem(menu, "Claude pseudo-code patch", haveItem && haveDbs,
+            () -> claudeDiff(ClaudeRaysLink.Target.CLAUDE, item, false, false));
+        menuItem(menu, "Regenerate Claude diff", haveItem && haveDbs,
+            () -> claudeDiff(ClaudeRaysLink.Target.CLAUDE, item, true, true));
+        menuItem(menu, "Antigravity diff pseudo-code", haveItem && haveDbs,
+            () -> claudeDiff(ClaudeRaysLink.Target.AGY, item, true, false));
+        menuItem(menu, "Antigravity pseudo-code patch", haveItem && haveDbs,
+            () -> claudeDiff(ClaudeRaysLink.Target.AGY, item, false, false));
+        menuItem(menu, "Regenerate Antigravity diff", haveItem && haveDbs,
+            () -> claudeDiff(ClaudeRaysLink.Target.AGY, item, true, true));
+        menuItem(menu, "Set the new version for Claude/Antigravity...", haveItem && haveDbs,
             () -> claude.orientation(getComponent(), item, dbs.getSecondary(), true));
         menu.addSeparator();
         menuItem(menu, "Import selected", haveItem && haveDbs, () -> importSelected(cat, selection, false));
@@ -566,9 +576,9 @@ public class DiaphoraResultsProvider extends ComponentProvider {
         return String.join("\n", r.lines);
     }
 
-    /** Diaphora-ng: Claude diff pseudo-code (Claude-Rays Decompiler). */
-    private void claudeDiff(MatchItem item, boolean html, boolean force) throws Exception {
-        claude.show(plugin.getTool(), plugin.getCurrentProgram(), getComponent(), dbs, item, html, force);
+    /** Diaphora-ng: Claude / Antigravity diff pseudo-code (Claude-Rays / Agy-Rays Decompiler). */
+    private void claudeDiff(ClaudeRaysLink.Target target, MatchItem item, boolean html, boolean force) throws Exception {
+        claude.show(target, plugin.getTool(), plugin.getCurrentProgram(), getComponent(), dbs, item, html, force);
     }
 
     /** graph_diff(): both basic block graphs, colored by compare_graphs(). */

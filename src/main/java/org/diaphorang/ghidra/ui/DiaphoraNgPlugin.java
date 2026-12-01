@@ -66,13 +66,13 @@ import java.util.*;
     packageName = "Diaphora-ng",
     category = PluginCategoryNames.ANALYSIS,
     shortDescription = "Diaphora-ng program diffing plugin for Ghidra",
-    description = "Diaphora-ng for Ghidra: Joxean Koret's Diaphora with Claude-Rays Decompiler for Ghidra diffs and other additions.",
+    description = "Diaphora-ng for Ghidra: Joxean Koret's Diaphora with Claude-Rays and Agy-Rays Decompiler for Ghidra diffs and other additions.",
     servicesRequired = {},
     servicesProvided = {}
 )
 public class DiaphoraNgPlugin extends ProgramPlugin {
 
-    public static final String PLUGIN_VERSION = "0.1.0-beta";
+    public static final String PLUGIN_VERSION = "0.2.0-beta";
     public static final String BASE_VERSION = "3.4.1";
     public static final String PORT_AUTHOR = "ClaudeMonkey";
     public static final String PORT_REPO = "Claude-Rays/diaphora-ng-ghidra";
@@ -99,8 +99,8 @@ public class DiaphoraNgPlugin extends ProgramPlugin {
 
     private void printBanner() {
         Msg.info(this, String.format("Diaphora-ng for Ghidra %s by %s (%s)", PLUGIN_VERSION, PORT_AUTHOR, PORT_REPO));
-        Msg.info(this, String.format("Java port of Diaphora %s by %s (%s), plus the Claude-Rays Decompiler for Ghidra "
-            + "pseudo-code diffs.", BASE_VERSION, ORIGINAL_AUTHOR, ORIGINAL_REPO));
+        Msg.info(this, String.format("Java port of Diaphora %s by %s (%s), plus the Claude-Rays and Agy-Rays Decompiler "
+            + "for Ghidra pseudo-code diffs.", BASE_VERSION, ORIGINAL_AUTHOR, ORIGINAL_REPO));
     }
 
     private void addMenuAction(String name, String description, Command body, KeyBindingData keys,

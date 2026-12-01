@@ -110,29 +110,34 @@ public final class ClaudeDiff {
         public String date = "";
         public long inputTokens;
         public long outputTokens;
+        public long thinkingTokens;
         public double costUsd;
         public boolean cached;
     }
 
     /**
-     * Claude-Rays Decompiler is installed, enabled and has a compatible API; otherwise
-     * the reason. Adds its plugin to the tool if needed.
+     * The target decompiler plugin is installed, enabled and has a compatible API;
+     * otherwise the reason. Adds its plugin to the tool if needed.
      */
-    public static String unavailableReason(PluginTool tool) {
-        int v = ClaudeRaysLink.version(tool, true);
+    public static String unavailableReason(ClaudeRaysLink.Target target, PluginTool tool) {
+        int v = ClaudeRaysLink.version(target, tool, true);
         if (v < 0) {
-            return ClaudeRaysLink.installed()
-                ? "Claude-Rays Decompiler for Ghidra is installed but its plugin (ClaudeRaysPlugin) is not enabled in this tool: "
-                    + "File > Configure > Analysis."
-                : "Claude-Rays Decompiler for Ghidra is not installed: File > Install Extensions in the Ghidra project window.";
+            return ClaudeRaysLink.installed(target)
+                ? target.title + " for Ghidra is installed but its plugin (" + target.pluginSimpleName
+                    + ") is not enabled in this tool: File > Configure > Analysis."
+                : target.title + " for Ghidra is not installed: File > Install Extensions in the Ghidra project window.";
         }
         if (v != CLAUDERAYS_API_VERSION) {
             return v == 0
-                ? "the installed Claude-Rays Decompiler for Ghidra is too old: it has no API for Diaphora-ng."
-                : "the installed Claude-Rays Decompiler for Ghidra has the API version " + v + ", Diaphora-ng needs "
+                ? "the installed " + target.title + " for Ghidra is too old: it has no API for Diaphora-ng."
+                : "the installed " + target.title + " for Ghidra has the API version " + v + ", Diaphora-ng needs "
                     + CLAUDERAYS_API_VERSION + ".";
         }
         return null;
+    }
+
+    public static String unavailableReason(PluginTool tool) {
+        return unavailableReason(ClaudeRaysLink.Target.CLAUDE, tool);
     }
 
     //--------------------------------------------------------------------------
@@ -471,8 +476,8 @@ public final class ClaudeDiff {
         }
     }
 
-    /** The response of Claude-Rays Decompiler; throws IllegalStateException with its error. */
-    public static Result decode(String response) {
+    /** The response of the decompiler plugin; throws IllegalStateException with its error. */
+    public static Result decode(String response, String title) {
         JsonObject j;
         try {
             JsonElement e = JsonParser.parseString(response);
@@ -482,12 +487,12 @@ public final class ClaudeDiff {
             j = null;
         }
         if (j == null) {
-            throw new IllegalStateException("the response of Claude-Rays Decompiler is not valid JSON.");
+            throw new IllegalStateException("the response of " + title + " is not valid JSON.");
         }
         JsonElement ok = j.get("ok");
         if (ok == null || !ok.isJsonPrimitive() || !ok.getAsBoolean()) {
             String err = s(j, "error");
-            throw new IllegalStateException(err.isEmpty() ? "Claude-Rays Decompiler gave no answer." : err);
+            throw new IllegalStateException(err.isEmpty() ? title + " gave no answer." : err);
         }
         Result out = new Result();
         decodeSide(obj(j, "old"), out.oldSide);
@@ -520,31 +525,41 @@ public final class ClaudeDiff {
         JsonObject u = obj(j, "usage");
         out.inputTokens = (long) Double.parseDouble(s(u, "input_tokens").isEmpty() ? "0" : s(u, "input_tokens"));
         out.outputTokens = (long) Double.parseDouble(s(u, "output_tokens").isEmpty() ? "0" : s(u, "output_tokens"));
+        out.thinkingTokens = (long) Double.parseDouble(s(u, "thinking_tokens").isEmpty() ? "0" : s(u, "thinking_tokens"));
         out.costUsd = Double.parseDouble(s(u, "cost_usd").isEmpty() ? "0" : s(u, "cost_usd"));
         JsonElement cached = j.get("cached");
         out.cached = cached != null && cached.isJsonPrimitive() && cached.getAsBoolean();
         return out;
     }
 
+    public static Result decode(String response) {
+        return decode(response, ClaudeRaysLink.Target.CLAUDE.title);
+    }
+
     /**
-     * Run the query (Claude-Rays Decompiler shows its modal task dialog) or take it
+     * Run the query (the decompiler plugin shows its modal task dialog) or take it
      * from its cache. Throws IllegalStateException on failure or when cancelled
      * ("cancelled").
      */
-    public static Result run(PluginTool tool, Program program, Connection conn, String ea1, String ea2,
-                             boolean aIsNew, boolean force, File diffDb) throws SQLException {
-        String why = unavailableReason(tool);
+    public static Result run(ClaudeRaysLink.Target target, PluginTool tool, Program program, Connection conn,
+                             String ea1, String ea2, boolean aIsNew, boolean force, File diffDb) throws SQLException {
+        String why = unavailableReason(target, tool);
         if (why != null) {
             throw new IllegalStateException(why);
         }
         List<String> notes = new ArrayList<>();
         String req = buildRequest(program, conn, ea1, ea2, aIsNew, force, diffDb, notes);
-        String resp = ClaudeRaysLink.diff(tool, req);
+        String resp = ClaudeRaysLink.diff(target, tool, req);
         if (resp == null) {
-            throw new IllegalStateException("the call to Claude-Rays Decompiler failed.");
+            throw new IllegalStateException("the call to " + target.title + " failed.");
         }
-        Result r = decode(resp);
+        Result r = decode(resp, target.title);
         r.notes.addAll(notes);
         return r;
+    }
+
+    public static Result run(PluginTool tool, Program program, Connection conn, String ea1, String ea2,
+                             boolean aIsNew, boolean force, File diffDb) throws SQLException {
+        return run(ClaudeRaysLink.Target.CLAUDE, tool, program, conn, ea1, ea2, aIsNew, force, diffDb);
     }
 }

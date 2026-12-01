@@ -26,24 +26,43 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 /**
- * Diaphora-ng - link to the API of Claude-Rays Decompiler for Ghidra.
+ * Diaphora-ng - link to the API of Claude-Rays Decompiler and Agy-Rays Decompiler
+ * for Ghidra.
  *
- * <p>Its service is found at run time by name, so there is no build time
+ * <p>Each service is found at run time by name, so there is no build time
  * dependency. Every extension is loaded by the same class loader in Ghidra,
  * so the class is visible when the extension is installed; the service exists when its
- * plugin (ClaudeRaysPlugin) is enabled in the tool.
+ * plugin is enabled in the tool.
  */
 public final class ClaudeRaysLink {
 
-    static final String SERVICE_CLASS = "org.clauderays.ghidra.api.ClaudeRaysService";
-    static final String PLUGIN_CLASS = "org.clauderays.ghidra.ui.ClaudeRaysPlugin";
+    public enum Target {
+        CLAUDE("Claude-Rays Decompiler", "ClaudeRaysPlugin",
+               "org.clauderays.ghidra.api.ClaudeRaysService",
+               "org.clauderays.ghidra.ui.ClaudeRaysPlugin"),
+        AGY("Agy-Rays Decompiler", "AgyRaysPlugin",
+            "org.agyrays.ghidra.api.AgyRaysService",
+            "org.agyrays.ghidra.ui.AgyRaysPlugin");
+
+        public final String title;
+        public final String pluginSimpleName;
+        public final String serviceClass;
+        public final String pluginClass;
+
+        Target(String title, String pluginSimpleName, String serviceClass, String pluginClass) {
+            this.title = title;
+            this.pluginSimpleName = pluginSimpleName;
+            this.serviceClass = serviceClass;
+            this.pluginClass = pluginClass;
+        }
+    }
 
     private ClaudeRaysLink() {
     }
 
-    private static Class<?> serviceClass() {
+    private static Class<?> serviceClass(Target target) {
         try {
-            return Class.forName(SERVICE_CLASS);
+            return Class.forName(target.serviceClass);
         }
         catch (ClassNotFoundException | LinkageError e) {
             return null;
@@ -51,16 +70,15 @@ public final class ClaudeRaysLink {
     }
 
     /** The service of the tool, null if the extension is not installed or its plugin not enabled. */
-    static Object service(PluginTool tool, boolean addPlugin) {
-        Class<?> c = serviceClass();
+    static Object service(Target target, PluginTool tool, boolean addPlugin) {
+        Class<?> c = serviceClass(target);
         if (c == null || tool == null) {
             return null;
         }
         Object svc = tool.getService(c);
         if (svc == null && addPlugin) {
-            // the equivalent of load_plugin("clauderays-decompiler")
             try {
-                tool.addPlugin(PLUGIN_CLASS);
+                tool.addPlugin(target.pluginClass);
             }
             catch (Exception e) {
                 return null;
@@ -71,16 +89,20 @@ public final class ClaudeRaysLink {
     }
 
     /** Is the extension installed (its classes are loaded)? */
+    public static boolean installed(Target target) {
+        return serviceClass(target) != null;
+    }
+
     public static boolean installed() {
-        return serviceClass() != null;
+        return installed(Target.CLAUDE);
     }
 
     /**
-     * The API version of the Claude-Rays Decompiler plugin of the tool: -1 if it is
+     * The API version of the decompiler plugin of the tool: -1 if it is
      * not installed or not enabled, 0 if it has no API (an older version).
      */
-    public static int version(PluginTool tool, boolean addPlugin) {
-        Object svc = service(tool, addPlugin);
+    public static int version(Target target, PluginTool tool, boolean addPlugin) {
+        Object svc = service(target, tool, addPlugin);
         if (svc == null) {
             return -1;
         }
@@ -93,43 +115,57 @@ public final class ClaudeRaysLink {
         }
     }
 
+    public static int version(PluginTool tool, boolean addPlugin) {
+        return version(Target.CLAUDE, tool, addPlugin);
+    }
+
     /**
      * diffFunctions(requestJson): from the Swing thread it shows the modal task
-     * dialog of Claude-Rays Decompiler (with Cancel) and blocks until the answer.
+     * dialog of the decompiler (with Cancel) and blocks until the answer.
      * null if the API is missing.
      */
-    public static String diff(PluginTool tool, String requestJson) {
-        Object svc = service(tool, false);
-        if (svc == null) {
+    public static String diff(Target target, PluginTool tool, String requestJson) {
+        Object svc = service(target, tool, false);
+        Class<?> c = serviceClass(target);
+        if (svc == null || c == null) {
             return null;
         }
         try {
-            Method m = serviceClass().getMethod("diffFunctions", String.class);
+            Method m = c.getMethod("diffFunctions", String.class);
             return (String) m.invoke(svc, requestJson);
         }
         catch (InvocationTargetException e) {
-            throw new IllegalStateException("Claude-Rays Decompiler failed: " + e.getCause(), e.getCause());
+            throw new IllegalStateException(target.title + " failed: " + e.getCause(), e.getCause());
         }
         catch (ReflectiveOperationException e) {
             return null;
         }
     }
 
+    public static String diff(PluginTool tool, String requestJson) {
+        return diff(Target.CLAUDE, tool, requestJson);
+    }
+
     /** The same with an explicit program and monitor (any thread, no dialog); null if the API is missing. */
-    public static String diff(PluginTool tool, Program program, String requestJson, TaskMonitor monitor) {
-        Object svc = service(tool, false);
-        if (svc == null) {
+    public static String diff(Target target, PluginTool tool, Program program, String requestJson, TaskMonitor monitor) {
+        Object svc = service(target, tool, false);
+        Class<?> c = serviceClass(target);
+        if (svc == null || c == null) {
             return null;
         }
         try {
-            Method m = serviceClass().getMethod("diffFunctions", Program.class, String.class, TaskMonitor.class);
+            Method m = c.getMethod("diffFunctions", Program.class, String.class, TaskMonitor.class);
             return (String) m.invoke(svc, program, requestJson, monitor);
         }
         catch (InvocationTargetException e) {
-            throw new IllegalStateException("Claude-Rays Decompiler failed: " + e.getCause(), e.getCause());
+            throw new IllegalStateException(target.title + " failed: " + e.getCause(), e.getCause());
         }
         catch (ReflectiveOperationException e) {
             return null;
         }
+    }
+
+    public static String diff(PluginTool tool, Program program, String requestJson, TaskMonitor monitor) {
+        return diff(Target.CLAUDE, tool, program, requestJson, monitor);
     }
 }
